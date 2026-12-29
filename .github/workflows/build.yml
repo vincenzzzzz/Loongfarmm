@@ -6,25 +6,131 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Create Android project
         run: |
-          echo 'pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }' > settings.gradle
-          echo "plugins { id 'com.android.application' version '8.7.3' }" > build.gradle
-          echo "android { namespace 'com.loong.farm'; compileSdk 35; defaultConfig { applicationId 'com.loong.farm'; minSdk 26; targetSdk 35 } }" >> build.gradle
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
+          rootProject.name = 'LoongFarm'
+          EOF
+
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3'
+          }
+          android {
+              namespace 'com.loong.farm'
+              compileSdk 35
+
+              defaultConfig {
+                  applicationId 'com.loong.farm'
+                  minSdk 26
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+          }
+          EOF
+
           mkdir -p src/main/java/com/loong/farm
-          echo '<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application android:label="Loong Farm Assistant"><activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity></application></manifest>' > src/main/AndroidManifest.xml
-          echo 'package com.loong.farm; public class MainActivity extends android.app.Activity { public void onCreate(android.os.Bundle b){super.onCreate(b); android.widget.TextView t=new android.widget.TextView(this); t.setText("Loong Farm Assistant - Build Test"); setContentView(t);} }' > src/main/java/com/loong/farm/MainActivity.java
+
+          cat > src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Loong Farm"
+                  android:theme="@android:style/Theme.Material.Light">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN"/>
+                          <category android:name="android.intent.category.LAUNCHER"/>
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat > src/main/java/com/loong/farm/MainActivity.java <<'EOF'
+          package com.loong.farm;
+
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.view.Gravity;
+          import android.widget.LinearLayout;
+          import android.widget.TextView;
+          import android.widget.Button;
+
+          public class MainActivity extends Activity {
+              @Override
+              public void onCreate(Bundle state) {
+                  super.onCreate(state);
+
+                  LinearLayout layout = new LinearLayout(this);
+                  layout.setOrientation(1);
+                  layout.setPadding(40, 40, 40, 40);
+                  layout.setGravity(Gravity.CENTER);
+
+                  TextView title = new TextView(this);
+                  title.setText("LOONG FARM ASSISTANT");
+                  title.setTextSize(24);
+                  title.setGravity(Gravity.CENTER);
+
+                  TextView status = new TextView(this);
+                  status.setText("Status: Ready");
+                  status.setTextSize(18);
+                  status.setGravity(Gravity.CENTER);
+
+                  Button start = new Button(this);
+                  start.setText("START");
+
+                  Button stop = new Button(this);
+                  stop.setText("STOP");
+
+                  start.setOnClickListener(v ->
+                      status.setText("Status: Test berjalan"));
+
+                  stop.setOnClickListener(v ->
+                      status.setText("Status: Berhenti"));
+
+                  layout.addView(title);
+                  layout.addView(status);
+                  layout.addView(start);
+                  layout.addView(stop);
+
+                  setContentView(layout);
+              }
+          }
+          EOF
+
       - name: Compile APK
         run: gradle assembleDebug
+
       - uses: actions/upload-artifact@v4
         with:
           name: LoongFarm-APK
