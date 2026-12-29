@@ -49,7 +49,7 @@ jobs:
           include ':app'
           EOF
 
-          echo "plugins { id 'com.android.application' version '8.7.3' }" > build.gradle
+          echo "plugins { id 'com.android.application' version '8.7.3' apply false }" > build.gradle
 
           cat > app/build.gradle <<'EOF'
           plugins {
