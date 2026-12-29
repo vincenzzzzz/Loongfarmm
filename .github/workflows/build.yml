@@ -1,4 +1,4 @@
-name: Build Loong Farm V4
+name: Build Loong Macro Full
 on:
   workflow_dispatch:
   push:
@@ -16,51 +16,101 @@ jobs:
         with:
           gradle-version: '8.9'
       - name: Create project
+        shell: bash
         run: |
-          mkdir -p app/src/main/java/com/loongfarm/assistant
+          mkdir -p app/src/main/java/com/loongfarm/assistant app/src/main/res/xml
           cat > settings.gradle <<'END'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name='LoongFarmV4'
+          rootProject.name = 'LoongMacro'
           include ':app'
           END
           echo "plugins { id 'com.android.application' version '8.7.3' apply false }" > build.gradle
           cat > app/build.gradle <<'END'
           plugins { id 'com.android.application' }
-          android { namespace 'com.loongfarm.assistant'; compileSdk 35
-            defaultConfig { applicationId 'com.loongfarm.assistant'; minSdk 26; targetSdk 35; versionCode 4; versionName '4.0' } }
+          android {
+            namespace 'com.loongfarm.assistant'
+            compileSdk 35
+            defaultConfig { applicationId 'com.loongfarm.assistant'; minSdk 30; targetSdk 35; versionCode 4; versionName '4.0' }
+          }
           END
           cat > app/src/main/AndroidManifest.xml <<'END'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
-          <application android:label="Loong Farm V4" android:theme="@android:style/Theme.Material.NoActionBar">
-          <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
-          <service android:name=".Capture" android:exported="false" android:foregroundServiceType="mediaProjection"/>
-          </application></manifest>
+            <application android:label="Loong Macro Full" android:theme="@android:style/Theme.Material.NoActionBar">
+              <activity android:name=".MainActivity" android:exported="true">
+                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
+              </activity>
+              <service android:name=".MacroService" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:exported="true">
+                <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
+                <meta-data android:name="android.accessibilityservice" android:resource="@xml/macro"/>
+              </service>
+            </application>
+          </manifest>
+          END
+          cat > app/src/main/res/xml/macro.xml <<'END'
+          <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android" android:accessibilityEventTypes="typeWindowStateChanged" android:accessibilityFeedbackType="feedbackGeneric" android:notificationTimeout="100" android:canPerformGestures="true" android:canTakeScreenshot="true" android:description="@android:string/ok"/>
           END
           cat > app/src/main/java/com/loongfarm/assistant/MainActivity.java <<'END'
           package com.loongfarm.assistant;
-          import android.app.*; import android.os.*; import android.content.*; import android.media.projection.*; import android.widget.*;
+          import android.app.*;
+          import android.os.*;
+          import android.provider.Settings;
+          import android.content.*;
+          import android.view.*;
+          import android.widget.*;
+          import java.util.*;
           public class MainActivity extends Activity {
-            TextView status;
-            public void onCreate(Bundle b){ super.onCreate(b); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(32,60,32,32); status=new TextView(this); status.setText("V4 - Tes pembacaan layar"); l.addView(status); Button a=new Button(this); a.setText("START - IZIN LAYAR"); l.addView(a); a.setOnClickListener(v->startActivityForResult(((MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(),1)); Button s=new Button(this); s.setText("STOP"); l.addView(s); s.setOnClickListener(v->{stopService(new Intent(this,Capture.class)); status.setText("Berhenti");}); setContentView(l); }
-            protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d); if(r==1 && c==RESULT_OK && d!=null){ Intent i=new Intent(this,Capture.class); i.putExtra("code",c); i.putExtra("data",d); startForegroundService(i); status.setText("Izin diberikan. Lihat notifikasi untuk hasil tes layar."); } }
+            LinkedHashMap<String,EditText> fields=new LinkedHashMap<>();
+            public void onCreate(Bundle b){super.onCreate(b); LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(24,35,24,24);
+              TextView t=new TextView(this);t.setText("LOONG MACRO FULL\nIsi koordinat dari screenshot. Format x,y (persen layar, misal 50,80). Probe: x,y,#RRGGBB. Gunakan orientasi game tetap.\nKoordinat wajib dikalibrasi sebelum START.");l.addView(t);
+              String[] keys={"probeRed","probeAvatar","probeDeath","revive","state","luoyang","monster","switchTarget","combat"};
+              String[] labels={"Probe merah nama target","Probe avatar (warna avatar saat terlihat)","Probe mati (warna tetap dialog mati)","Tombol revive GRATIS kiri","Tombol State","Tombol Luo Yang","Tombol monster","Tombol pindah target monster","Tombol Auto Combat"};
+              for(int i=0;i<keys.length;i++){TextView label=new TextView(this);label.setText(labels[i]);l.addView(label);EditText e=new EditText(this);e.setSingleLine(true);e.setHint(i<3?"x,y,#RRGGBB":"x,y");e.setText(getPreferences(0).getString(keys[i],""));fields.put(keys[i],e);l.addView(e);}
+              Button save=new Button(this);save.setText("SIMPAN KOORDINAT");save.setOnClickListener(v->{android.content.SharedPreferences.Editor ed=getPreferences(0).edit();try{for(String k:fields.keySet()){String s=fields.get(k).getText().toString().trim();String[] p=s.split(",");if(p.length!=(k.startsWith("probe")?3:2))throw new Exception(k);float x=Float.parseFloat(p[0]),y=Float.parseFloat(p[1]);if(x<0||x>100||y<0||y>100)throw new Exception(k);if(p.length==3)android.graphics.Color.parseColor(p[2]);ed.putString(k,s);}ed.apply();Toast.makeText(this,"Tersimpan",0).show();}catch(Exception e){Toast.makeText(this,"Periksa semua koordinat/warna: "+e.getMessage(),1).show();}});l.addView(save);
+              Button enable=new Button(this);enable.setText("BUKA IZIN AKSESIBILITAS");enable.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));l.addView(enable);
+              Button start=new Button(this);start.setText("START FLOATING MACRO");start.setOnClickListener(v->{if(MacroService.instance==null){Toast.makeText(this,"Aktifkan Loong Macro Full di Aksesibilitas dulu",1).show();return;}try{MacroService.instance.start();}catch(Exception e){Toast.makeText(this,"Isi dan simpan semua koordinat dulu",1).show();}});l.addView(start);
+              Button stop=new Button(this);stop.setText("STOP");stop.setOnClickListener(v->{if(MacroService.instance!=null)MacroService.instance.stop();});l.addView(stop);
+              ScrollView sc=new ScrollView(this);sc.addView(l);setContentView(sc);
+            }
           }
           END
-          cat > app/src/main/java/com/loongfarm/assistant/Capture.java <<'END'
+          cat > app/src/main/java/com/loongfarm/assistant/MacroService.java <<'END'
           package com.loongfarm.assistant;
-          import android.app.*; import android.os.*; import android.content.*; import android.graphics.PixelFormat; import android.hardware.display.*; import android.media.*; import android.media.projection.*; import android.util.DisplayMetrics; import java.nio.ByteBuffer;
-          public class Capture extends Service {
-            MediaProjection p; VirtualDisplay v; ImageReader reader; Handler h;
-            public void onCreate(){super.onCreate(); getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("screen","Tes layar",NotificationManager.IMPORTANCE_LOW)); startForeground(4,new Notification.Builder(this,"screen").setContentTitle("Loong Farm V4").setContentText("Menyiapkan pembacaan layar").setSmallIcon(android.R.drawable.ic_menu_camera).build()); }
-            void update(String t){getSystemService(NotificationManager.class).notify(4,new Notification.Builder(this,"screen").setContentTitle("Loong Farm V4").setContentText(t).setStyle(new Notification.BigTextStyle().bigText(t)).setSmallIcon(android.R.drawable.ic_menu_camera).build());}
-            public int onStartCommand(Intent i,int f,int id){ if(i==null)return START_NOT_STICKY; try { p=getSystemService(MediaProjectionManager.class).getMediaProjection(i.getIntExtra("code",0),i.getParcelableExtra("data")); HandlerThread thread=new HandlerThread("capture"); thread.start(); h=new Handler(thread.getLooper()); p.registerCallback(new MediaProjection.Callback(){public void onStop(){stopSelf();}},h); DisplayMetrics m=new DisplayMetrics(); getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(m); reader=ImageReader.newInstance(m.widthPixels,m.heightPixels,PixelFormat.RGBA_8888,2); v=p.createVirtualDisplay("test",m.widthPixels,m.heightPixels,m.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,h); reader.setOnImageAvailableListener(r->{try(Image image=r.acquireLatestImage()){if(image==null)return; ByteBuffer b=image.getPlanes()[0].getBuffer(); long sum=0; int n=0; for(int y=0;y<image.getHeight();y+=40)for(int x=0;x<image.getWidth();x+=40){int k=y*image.getPlanes()[0].getRowStride()+x*4; if(k+2<b.limit()){sum+=(b.get(k)&255)+(b.get(k+1)&255)+(b.get(k+2)&255); n++;}} if(n>0){update("Layar terbaca: "+image.getWidth()+" x "+image.getHeight()+" | sampel warna "+(sum/n)+". Bukan deteksi target."); reader.setOnImageAvailableListener(null,null);}}catch(Exception e){update("Gagal membaca: "+e.getMessage());}},h); }catch(Exception e){update("Gagal: "+e.getMessage());} return START_NOT_STICKY; }
-            public void onDestroy(){if(v!=null)v.release(); if(reader!=null)reader.close(); if(p!=null)p.stop(); super.onDestroy();} public IBinder onBind(Intent i){return null;}
+          import android.accessibilityservice.*;
+          import android.graphics.*;
+          import android.hardware.HardwareBuffer;
+          import android.os.*;
+          import android.view.*;
+          import android.view.accessibility.*;
+          import android.widget.*;
+          import java.util.concurrent.Executor;
+          public class MacroService extends AccessibilityService {
+            static MacroService instance; Handler h=new Handler(Looper.getMainLooper()); boolean running=false,busy=false; int phase=0; long since=0,last=0; String status="STOP"; LinearLayout overlay; TextView label; int W,H;
+            public void onServiceConnected(){instance=this;}
+            public void onAccessibilityEvent(AccessibilityEvent e){} public void onInterrupt(){stop();}
+            public void onDestroy(){stop();instance=null;super.onDestroy();}
+            String val(String k){return getSharedPreferences("MainActivity",0).getString(k,"");}
+            void validate(){for(String k:new String[]{"probeRed","probeAvatar","probeDeath","revive","state","luoyang","monster","switchTarget","combat"}){String[] p=val(k).split(",");if(p.length!=(k.startsWith("probe")?3:2))throw new IllegalArgumentException();Float.parseFloat(p[0]);Float.parseFloat(p[1]);if(p.length==3)Color.parseColor(p[2]);}}
+            void start(){validate();stop();running=true;phase=0;since=android.os.SystemClock.elapsedRealtime();showOverlay();h.post(loop);}
+            void stop(){running=false;h.removeCallbacks(loop);if(overlay!=null){try{((WindowManager)getSystemService(WINDOW_SERVICE)).removeView(overlay);}catch(Exception e){}overlay=null;}}
+            void showOverlay(){WindowManager wm=(WindowManager)getSystemService(WINDOW_SERVICE);overlay=new LinearLayout(this);overlay.setOrientation(1);overlay.setBackgroundColor(0xcc222222);label=new TextView(this);label.setTextColor(Color.WHITE);label.setText("SCAN");overlay.addView(label);Button b=new Button(this);b.setText("STOP");b.setOnClickListener(v->stop());overlay.addView(b);WindowManager.LayoutParams lp=new WindowManager.LayoutParams(-2,-2,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,PixelFormat.TRANSLUCENT);lp.gravity=Gravity.TOP|Gravity.RIGHT;lp.y=150;wm.addView(overlay,lp);}
+            void state(int p,String s){phase=p;status=s;since=android.os.SystemClock.elapsedRealtime();if(label!=null)label.setText(s);}
+            long age(){return android.os.SystemClock.elapsedRealtime()-since;}
+            boolean probe(Bitmap b,String key){String[] p=val(key).split(",");int x=Math.min(b.getWidth()-1,Math.max(0,(int)(Float.parseFloat(p[0])*b.getWidth()/100f)));int y=Math.min(b.getHeight()-1,Math.max(0,(int)(Float.parseFloat(p[1])*b.getHeight()/100f)));int c=b.getPixel(x,y),t=Color.parseColor(p[2]);return Math.abs(Color.red(c)-Color.red(t))<30&&Math.abs(Color.green(c)-Color.green(t))<30&&Math.abs(Color.blue(c)-Color.blue(t))<30;}
+            void tap(String k){String[] p=val(k).split(",");float x=Float.parseFloat(p[0])*W/100f,y=Float.parseFloat(p[1])*H/100f;Path path=new Path();path.moveTo(x,y);dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path,0,100)).build(),null,null);}
+            Runnable loop=new Runnable(){public void run(){if(!running)return;if(!busy){busy=true;takeScreenshot(Display.DEFAULT_DISPLAY,getMainExecutor(),new TakeScreenshotCallback(){public void onSuccess(ScreenshotResult r){Bitmap hw=null,b=null;HardwareBuffer buf=r.getHardwareBuffer();try{hw=Bitmap.wrapHardwareBuffer(buf,r.getColorSpace());b=hw.copy(Bitmap.Config.ARGB_8888,false);W=b.getWidth();H=b.getHeight();step(b);}catch(Exception e){if(label!=null)label.setText("ERROR: "+e.getMessage());}finally{if(b!=null)b.recycle();if(hw!=null)hw.recycle();buf.close();busy=false;}}public void onFailure(int e){busy=false;if(label!=null)label.setText("Screenshot error "+e);}});}h.postDelayed(this,1000);}};
+            void step(Bitmap b){if(!running)return;long now=android.os.SystemClock.elapsedRealtime();if(probe(b,"probeDeath")){if(phase<10){tap("revive");state(10,"REVIVE GRATIS");}return;}
+              if(phase>=10){if(age()<3000)return;if(phase==10){tap("state");state(11,"STATE");}else if(phase==11){tap("luoyang");state(12,"LUO YANG");}else if(phase==12){tap("monster");state(13,"MONSTER");}else if(phase==13){state(0,"SCAN 7s");}return;}
+              boolean enemy=probe(b,"probeRed")&&probe(b,"probeAvatar");
+              if(enemy){if(phase!=1)state(1,"ENEMY 10s");else if(age()>=10000){tap("switchTarget");state(0,"SCAN 7s");}return;}
+              if(phase==1){tap("switchTarget");state(0,"SCAN 7s");return;}
+              if(phase==0&&age()>=7000){tap("combat");state(2,"AUTO COMBAT");}
+            }
           }
           END
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: LoongFarm-V4-APK
+          name: LoongMacro-Full-APK
           path: app/build/outputs/apk/debug/app-debug.apk
