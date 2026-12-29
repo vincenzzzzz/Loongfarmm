@@ -1,4 +1,4 @@
-name: Build Loong Farm V3
+name: Build Loong Farm V4
 on:
   workflow_dispatch:
   push:
@@ -21,79 +21,46 @@ jobs:
           cat > settings.gradle <<'END'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
           dependencyResolutionManagement { repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS); repositories { google(); mavenCentral() } }
-          rootProject.name = 'LoongFarmV3'
+          rootProject.name='LoongFarmV4'
           include ':app'
           END
           echo "plugins { id 'com.android.application' version '8.7.3' apply false }" > build.gradle
           cat > app/build.gradle <<'END'
           plugins { id 'com.android.application' }
-          android {
-            namespace 'com.loongfarm.assistant'
-            compileSdk 35
-            defaultConfig {
-              applicationId 'com.loongfarm.assistant'
-              minSdk 26
-              targetSdk 35
-              versionCode 3
-              versionName '3.0'
-            }
-          }
+          android { namespace 'com.loongfarm.assistant'; compileSdk 35
+            defaultConfig { applicationId 'com.loongfarm.assistant'; minSdk 26; targetSdk 35; versionCode 4; versionName '4.0' } }
           END
           cat > app/src/main/AndroidManifest.xml <<'END'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
-            <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/>
-            <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
-            <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
-            <application android:label="Loong Farm Assistant V3" android:theme="@android:style/Theme.Material.NoActionBar">
-              <activity android:name=".MainActivity" android:exported="true">
-                <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
-              </activity>
-              <service android:name=".CaptureService" android:exported="false" android:foregroundServiceType="mediaProjection"/>
-            </application>
-          </manifest>
+          <uses-permission android:name="android.permission.FOREGROUND_SERVICE"/><uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION"/>
+          <application android:label="Loong Farm V4" android:theme="@android:style/Theme.Material.NoActionBar">
+          <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+          <service android:name=".Capture" android:exported="false" android:foregroundServiceType="mediaProjection"/>
+          </application></manifest>
           END
           cat > app/src/main/java/com/loongfarm/assistant/MainActivity.java <<'END'
           package com.loongfarm.assistant;
-          import android.app.*;
-          import android.os.Bundle;
-          import android.content.*;
-          import android.media.projection.MediaProjectionManager;
-          import android.graphics.Color;
-          import android.widget.*;
+          import android.app.*; import android.os.*; import android.content.*; import android.media.projection.*; import android.widget.*;
           public class MainActivity extends Activity {
             TextView status;
-            public void onCreate(Bundle b){
-              super.onCreate(b);
-              LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(45,80,45,45); l.setBackgroundColor(0xff121820);
-              TextView t=new TextView(this); t.setText("LOONG FARM ASSISTANT\nV3.0 • Xiaomi 12T"); t.setTextSize(24); t.setTextColor(Color.WHITE); l.addView(t);
-              status=new TextView(this); status.setText("\nStatus: Standby\n"); status.setTextColor(Color.YELLOW); status.setTextSize(20); l.addView(status);
-              Button start=new Button(this); start.setText("START - IZIN LAYAR"); l.addView(start);
-              start.setOnClickListener(v->{ MediaProjectionManager m=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE); startActivityForResult(m.createScreenCaptureIntent(),10); });
-              Button stop=new Button(this); stop.setText("STOP"); l.addView(stop);
-              stop.setOnClickListener(v->{ stopService(new Intent(this,CaptureService.class)); status.setText("Status: Standby"); });
-              TextView note=new TextView(this); note.setText("V3: Persiapan akses layar. Deteksi dan kontrol game belum aktif."); note.setTextColor(Color.LTGRAY); l.addView(note);
-              setContentView(l);
-            }
-            protected void onActivityResult(int r,int c,Intent d){ super.onActivityResult(r,c,d); if(r==10 && c==RESULT_OK && d!=null){ Intent i=new Intent(this,CaptureService.class); i.putExtra("code",c); i.putExtra("data",d); startForegroundService(i); status.setText("Status: Izin diberikan"); } else if(r==10){status.setText("Status: Izin dibatalkan");} }
+            public void onCreate(Bundle b){ super.onCreate(b); LinearLayout l=new LinearLayout(this); l.setOrientation(1); l.setPadding(32,60,32,32); status=new TextView(this); status.setText("V4 - Tes pembacaan layar"); l.addView(status); Button a=new Button(this); a.setText("START - IZIN LAYAR"); l.addView(a); a.setOnClickListener(v->startActivityForResult(((MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE)).createScreenCaptureIntent(),1)); Button s=new Button(this); s.setText("STOP"); l.addView(s); s.setOnClickListener(v->{stopService(new Intent(this,Capture.class)); status.setText("Berhenti");}); setContentView(l); }
+            protected void onActivityResult(int r,int c,Intent d){super.onActivityResult(r,c,d); if(r==1 && c==RESULT_OK && d!=null){ Intent i=new Intent(this,Capture.class); i.putExtra("code",c); i.putExtra("data",d); startForegroundService(i); status.setText("Izin diberikan. Lihat notifikasi untuk hasil tes layar."); } }
           }
           END
-          cat > app/src/main/java/com/loongfarm/assistant/CaptureService.java <<'END'
+          cat > app/src/main/java/com/loongfarm/assistant/Capture.java <<'END'
           package com.loongfarm.assistant;
-          import android.app.*;
-          import android.content.*;
-          import android.os.*;
-          import android.media.projection.*;
-          public class CaptureService extends Service {
-            MediaProjection projection;
-            public void onCreate(){ super.onCreate(); NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE); n.createNotificationChannel(new NotificationChannel("capture","Akses layar",NotificationManager.IMPORTANCE_LOW)); startForeground(1,new Notification.Builder(this,"capture").setSmallIcon(android.R.drawable.ic_menu_view).setContentTitle("Loong Farm V3").setContentText("Persiapan akses layar aktif").build()); }
-            public int onStartCommand(Intent i,int f,int id){ if(i!=null){ Intent d=Build.VERSION.SDK_INT>=33?i.getParcelableExtra("data",Intent.class):i.getParcelableExtra("data"); if(d!=null){ MediaProjectionManager m=(MediaProjectionManager)getSystemService(MEDIA_PROJECTION_SERVICE); projection=m.getMediaProjection(i.getIntExtra("code",0),d); projection.registerCallback(new MediaProjection.Callback(){ public void onStop(){stopSelf();}},new Handler(Looper.getMainLooper())); }} return START_NOT_STICKY; }
-            public void onDestroy(){ if(projection!=null)projection.stop(); super.onDestroy(); }
-            public IBinder onBind(Intent i){return null;}
+          import android.app.*; import android.os.*; import android.content.*; import android.graphics.PixelFormat; import android.hardware.display.*; import android.media.*; import android.media.projection.*; import android.util.DisplayMetrics; import java.nio.ByteBuffer;
+          public class Capture extends Service {
+            MediaProjection p; VirtualDisplay v; ImageReader reader; Handler h;
+            public void onCreate(){super.onCreate(); getSystemService(NotificationManager.class).createNotificationChannel(new NotificationChannel("screen","Tes layar",NotificationManager.IMPORTANCE_LOW)); startForeground(4,new Notification.Builder(this,"screen").setContentTitle("Loong Farm V4").setContentText("Menyiapkan pembacaan layar").setSmallIcon(android.R.drawable.ic_menu_camera).build()); }
+            void update(String t){getSystemService(NotificationManager.class).notify(4,new Notification.Builder(this,"screen").setContentTitle("Loong Farm V4").setContentText(t).setStyle(new Notification.BigTextStyle().bigText(t)).setSmallIcon(android.R.drawable.ic_menu_camera).build());}
+            public int onStartCommand(Intent i,int f,int id){ if(i==null)return START_NOT_STICKY; try { p=getSystemService(MediaProjectionManager.class).getMediaProjection(i.getIntExtra("code",0),i.getParcelableExtra("data")); HandlerThread thread=new HandlerThread("capture"); thread.start(); h=new Handler(thread.getLooper()); p.registerCallback(new MediaProjection.Callback(){public void onStop(){stopSelf();}},h); DisplayMetrics m=new DisplayMetrics(); getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(m); reader=ImageReader.newInstance(m.widthPixels,m.heightPixels,PixelFormat.RGBA_8888,2); v=p.createVirtualDisplay("test",m.widthPixels,m.heightPixels,m.densityDpi,DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,reader.getSurface(),null,h); reader.setOnImageAvailableListener(r->{try(Image image=r.acquireLatestImage()){if(image==null)return; ByteBuffer b=image.getPlanes()[0].getBuffer(); long sum=0; int n=0; for(int y=0;y<image.getHeight();y+=40)for(int x=0;x<image.getWidth();x+=40){int k=y*image.getPlanes()[0].getRowStride()+x*4; if(k+2<b.limit()){sum+=(b.get(k)&255)+(b.get(k+1)&255)+(b.get(k+2)&255); n++;}} if(n>0){update("Layar terbaca: "+image.getWidth()+" x "+image.getHeight()+" | sampel warna "+(sum/n)+". Bukan deteksi target."); reader.setOnImageAvailableListener(null,null);}}catch(Exception e){update("Gagal membaca: "+e.getMessage());}},h); }catch(Exception e){update("Gagal: "+e.getMessage());} return START_NOT_STICKY; }
+            public void onDestroy(){if(v!=null)v.release(); if(reader!=null)reader.close(); if(p!=null)p.stop(); super.onDestroy();} public IBinder onBind(Intent i){return null;}
           }
           END
       - name: Build APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
-          name: LoongFarm-V3-APK
+          name: LoongFarm-V4-APK
           path: app/build/outputs/apk/debug/app-debug.apk
